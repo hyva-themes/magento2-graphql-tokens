@@ -56,7 +56,11 @@ class RevokeCustomerTokensOnLogout implements ObserverInterface
         // Core passes the customer model, which doesn't implement CustomerInterface. Other code can dispatch the
         // event with any payload, and that must not break the logout.
         $customer = $observer->getEvent()->getData('customer');
-        $customerId = is_object($customer) && method_exists($customer, 'getId') ? (int) $customer->getId() : 0;
+        try {
+            $customerId = is_callable([$customer, 'getId']) ? (int) $customer->getId() : 0;
+        } catch (\Throwable $exception) {
+            $customerId = 0;
+        }
         if (!$customerId) {
             return;
         }
