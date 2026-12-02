@@ -7,6 +7,7 @@
  */
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Global on purpose: a logout in GraphQL or REST requests must revoke the tokens too -->
     <event name="customer_logout">
         <observer name="hyva_graphql_tokens_revoke_customer_tokens"
                   instance="Hyva\GraphqlTokens\Observer\RevokeCustomerTokensOnLogout" />
