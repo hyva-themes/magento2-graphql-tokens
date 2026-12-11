@@ -36,9 +36,50 @@ When logged in, the customer `signin_token` can be used to get the *real cart id
 No configuration needed.
 
 ## How does it work?
-There are `after-plugins` that add the tokens to the individual sections.
+There are `after-plugins` that add the tokens to the individual sections. The `signin_token` is only added for logged
+in customers, not for customers recognized by the persistent shopping cart.
 
-If a token already exists, it uses the existing one. Otherwise, a fresh token is generated on the fly.
+If an opaque OAuth token is stored for the customer, it is reused until it is marked as revoked or older than the
+Customer Token Lifetime. Otherwise, a fresh token is generated on the fly. With the JWT tokens Magento uses by default
+since 2.4.4, nothing is stored, so a new token is generated every time the customer section is loaded.
+
+When a customer logs out, the module revokes the customer's API tokens, so a copy of the `signin_token` stops working.
+Magento's token service revokes all tokens of a customer, so this also revokes the customer's tokens in other browsers
+and API clients. This also happens when an admin user who used "Login as Customer" logs out of the storefront, and when
+"Login as Customer" logs out the customer who was logged in before in that browser. Other browsers in which the customer
+is still logged in get a new `signin_token` the next time their customer section data is reloaded. Until then, API
+requests with the old token are rejected. Magento accepts logout requests without a form key, so a link to the logout
+URL on another site can also trigger the revocation.
+
+## Security
+
+The section data is stored in `localStorage`, so any script on the storefront can read the `signin_token`. A token that
+isn't revoked by a logout, for example because the session expired, stays valid until it expires:
+
+- JWT tokens (Magento 2.4.4 and later): Stores > Configuration > Services > Magento Web API > JWT Authentication >
+  Customer JWT Expires In (minutes).
+- Opaque OAuth tokens: Stores > Configuration > Services > OAuth > Access Token Expiration > Customer Token Lifetime
+  (hours). Before Magento 2.4.4, opaque tokens don't expire if this setting is empty.
+
+A GraphQL request with a customer token and a storefront session cookie can log that session in as the customer. A
+session obtained this way with a copied token isn't ended when the customer logs out, and it keeps receiving new
+`signin_token`s in its customer section data.
+
+Since Magento 2.4.7, this is Magento's behavior when GraphQL sessions are enabled (the Magento default). On Magento
+2.4.3 to 2.4.6, this module causes it: it disables Magento's `ClearCustomerSessionAfterRequest` plugin for GraphQL
+requests, because on 2.4.3 and 2.4.4 that plugin logs out the storefront customer after every GraphQL request. Before
+2.4.3, GraphQL requests don't log in the session.
+
+Since Magento 2.4.5, GraphQL sessions can be disabled. Do this if no code on the store needs them:
+
+```
+bin/magento config:set graphql/session/disable 1
+```
+
+The Hyvä default theme no longer requires this module since version 1.5.3, and works without it from version 1.5.4 on.
+If no other module uses the `signin_token`, `cartId` or `storeViewCode` section data, the module can be removed.
+The module also disables Magento's `ClearCustomerSessionAfterRequest` plugin for GraphQL requests, so after removing
+it, check that custom code that sends GraphQL requests with the storefront session still works.
 
 ## Credits
 

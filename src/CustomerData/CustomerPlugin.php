@@ -12,6 +12,8 @@ namespace Hyva\GraphqlTokens\CustomerData;
 use Magento\Authorization\Model\UserContextInterface;
 use Magento\Customer\CustomerData\Customer;
 use Magento\Customer\Helper\Session\CurrentCustomer;
+use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Stdlib\DateTime;
 use Magento\Framework\Stdlib\DateTime\DateTime as Date;
 use Magento\Integration\Helper\Oauth\Data as OauthHelper;
@@ -47,18 +49,25 @@ class CustomerPlugin
      */
     private $date;
 
+    /**
+     * @var CustomerSession
+     */
+    private $customerSession;
+
     public function __construct(
         CurrentCustomer $currentCustomer,
         TokenModelFactory $tokenModelFactory,
         DateTime $dateTime,
         Date $date,
-        OauthHelper $oauthHelper
+        OauthHelper $oauthHelper,
+        ?CustomerSession $customerSession = null
     ) {
         $this->currentCustomer = $currentCustomer;
         $this->tokenModelFactory = $tokenModelFactory;
         $this->oauthHelper = $oauthHelper;
         $this->dateTime = $dateTime;
         $this->date = $date;
+        $this->customerSession = $customerSession ?? ObjectManager::getInstance()->get(CustomerSession::class);
     }
 
     /**
@@ -97,6 +106,12 @@ class CustomerPlugin
      */
     public function afterGetSectionData(Customer $subject, array $result)
     {
+        // Persistent shopping cart sessions have a customer id, but aren't logged in. Their logout
+        // doesn't dispatch customer_logout, so a token issued to them wouldn't be revoked.
+        if (!$this->customerSession->isLoggedIn()) {
+            return $result;
+        }
+
         if (!$customerId = $this->currentCustomer->getCustomerId()) {
             return $result;
         }
